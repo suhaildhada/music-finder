@@ -1,0 +1,31 @@
+{
+    "name": "music-finder-server",
+    "version": "1.0.0",
+    "main": "index.ts",
+    "license": "MIT",
+    "dependencies": {
+        "dotenv": "^17.2.3",
+        "express": "^5.2.1",
+        "multer": "^2.0.2",
+        "pg": "^8.17.2",
+        "pg-copy-streams": "^7.0.0",
+        "socket.io": "^4.8.3",
+        "sqlite3": "^5.1.7"
+    },
+    "devDependencies": {
+        "@types/express": "^5.0.6",
+        "@types/multer": "^2.0.0",
+        "@types/node": "^25.0.10",
+        "@types/pg": "^8.16.0",
+        "@types/pg-copy-streams": "^1.2.5",
+        "@types/sqlite3": "^5.1.0",
+        "nodemon": "^3.1.11",
+        "ts-node": "^10.9.2",
+        "typescript": "^5.9.3"
+    },
+    "scripts": {
+        "start": "node dist/index.js",
+        "dev": "nodemon"
+    },
+    "type": "module"
+}
