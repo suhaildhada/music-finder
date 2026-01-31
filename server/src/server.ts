@@ -2,11 +2,12 @@ import express from "express";
 import http from "http";
 import { Server as SocketIOServer } from "socket.io";
 import { errorHandler } from "./middleware/errorHandler.ts";
-import { router } from "./routes/index.ts";
+import { router as apiRouter } from "./routes/index.ts";
 import fs from "fs";
 import { multerConfig } from "./config/multer.ts";
 import { pgClient } from "./db/db.ts";
 import { config as initializeDotEnv } from "dotenv";
+import { appConfig } from "./config/appConfig.ts";
 
 initializeDotEnv();
 
@@ -23,6 +24,10 @@ if (!fs.existsSync(multerConfig.destination)) {
     fs.mkdirSync(multerConfig.destination, { recursive: true });
 }
 
+if (!fs.existsSync(appConfig.recordDir)) {
+    fs.mkdirSync(appConfig.recordDir, { recursive: true });
+}
+
 pgClient
     .connect()
     .then(() => console.log("Connected to database successfully."))
@@ -37,7 +42,7 @@ pgClient.on("error", (_) => {
 
 app.use(express.json());
 app.use(errorHandler);
-app.use("/api/v1", router);
+app.use("/api/v1", apiRouter);
 
 io.on("connection", (socket) => {
     console.log("A user connected:", socket.id);
