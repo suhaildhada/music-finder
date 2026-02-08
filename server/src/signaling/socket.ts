@@ -1,87 +1,120 @@
 import { Server } from "socket.io";
-import { createRouter } from "../mediasoup/router.ts";
-import { createWebRtcTransport } from "../mediasoup/transport.ts";
-import { getRoom } from "../room/room.ts";
-import { AppData, Worker } from "mediasoup/types";
-import { createServerConsumer } from "../mediasoup/serverConsumer.ts";
 import { spawn } from "node:child_process";
+import { FRAME_BYTES, HOP_BYTES, FRAME_DURATION_MS } from "../config/coreLogicConfig.ts";
+import { pcm16ToFloat32 } from "../core/coreUtils.ts";
 import { getHashes, recognise } from "../core/index.ts";
+import { randomUUID } from "node:crypto";
+import type { HashPoint } from "../core/types.ts";
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
 
-export function setupSocket(io: Server, worker: Worker<AppData>) {
+interface AudioSession {
+    ffmpeg: ChildProcessWithoutNullStreams;
+    pcmBuffer: Buffer;
+    silenceMs: number;
+    hashes: HashPoint[];
+}
+
+const sessions = new Map<string, AudioSession>();
+
+function createFFmpeg(): ChildProcessWithoutNullStreams {
+    return spawn("ffmpeg", ["-loglevel", "error", "-i", "pipe:0", "-ac", "1", "-ar", "44100", "-f", "s16le", "pipe:1"]);
+}
+
+function rms(samples: Float32Array): number {
+    let sum = 0;
+    for (const s of samples) sum += s * s;
+    return Math.sqrt(sum / samples.length);
+}
+
+async function processFrame(frame: Buffer, session: AudioSession) {
+    const samples = pcm16ToFloat32(frame);
+
+    if (rms(samples) < 0.002) {
+        session.silenceMs += FRAME_DURATION_MS;
+    } else {
+        session.silenceMs = 0;
+    }
+
+    const hashes = getHashes(samples, randomUUID());
+    session.hashes.push(...hashes);
+
+    if (session.hashes.length >= 150) {
+        const match = await recognise(session.hashes);
+        if (match) return match;
+    }
+
+    if (session.silenceMs >= 1500 && session.hashes.length >= 50) {
+        const match = await recognise(session.hashes);
+        session.hashes = [];
+        session.silenceMs = 0;
+        return match;
+    }
+
+    return null;
+}
+
+async function processPCMIncrementally(session: AudioSession) {
+    const match = await processFrame(session.pcmBuffer, session);
+    if (match) return match;
+    return null;
+}
+
+export function setupSocket(io: Server) {
     io.on("connection", (socket) => {
-        let room: any;
-        let peer: any;
+        const userId = socket.id;
+        console.log(`User connected: ${userId}`);
 
-        socket.on("join-room", async ({ roomId }) => {
-            room = getRoom(roomId, () => createRouter(worker));
+        const ffmpeg = createFFmpeg();
 
-            peer = {
-                transports: new Map(),
-                producers: new Map(),
-                consumers: new Map(),
-            };
+        const session: AudioSession = {
+            ffmpeg,
+            pcmBuffer: Buffer.alloc(0),
+            silenceMs: 0,
+            hashes: [],
+        };
 
-            room.peers.set(socket.id, peer);
+        sessions.set(userId, session);
 
-            socket.emit("rtp-capabilities", room.router.rtpCapabilities);
-        });
+        const onPcmOut = async (chunk: Buffer) => {
+            const s = sessions.get(userId);
+            if (!s) return;
 
-        socket.on("create-transport", async ({ direction }) => {
-            const data = await createWebRtcTransport(room.router);
+            s.pcmBuffer = Buffer.concat([s.pcmBuffer, chunk]);
 
-            peer.transports.set(data.id, data.transport);
+            const match = await processPCMIncrementally(s);
 
-            socket.emit("transport-created", {
-                id: data.id,
-                iceParameters: data.iceParameters,
-                iceCandidates: data.iceCandidates,
-                dtlsParameters: data.dtlsParameters,
-                direction,
-            });
-        });
+            if (match) {
+                console.log(`Match: ${match}`);
 
-        socket.on("connect-transport", async ({ transportId, dtlsParameters }) => {
-            await peer.transports.get(transportId).connect({ dtlsParameters });
-        });
+                socket.emit("best-match", match);
+                s.ffmpeg.stdin.end();
+                s.ffmpeg.kill("SIGTERM");
 
-        socket.on("produce", async ({ transportId, kind, rtpParameters }) => {
-            const producer = await peer.transports.get(transportId).produce({ kind, rtpParameters });
+                const newFfmpeg = createFFmpeg();
+                newFfmpeg.stdout.on("data", onPcmOut);
+                s.ffmpeg = newFfmpeg;
+                s.hashes = [];
+                s.silenceMs = 0;
+                s.pcmBuffer = Buffer.alloc(0);
+            }
+        };
 
-            peer.producers.set(producer.id, producer);
+        ffmpeg.stdout.on("data", onPcmOut);
 
-            const { rtpPort } = await createServerConsumer(room, producer);
-
-            const ffmpeg = spawn("ffmpeg", [
-                "-loglevel",
-                "quiet",
-                "-protocol_whitelist",
-                "file,udp,rtp",
-                "-f",
-                "rtp",
-                "-i",
-                `rtp://127.0.0.1:${rtpPort}`,
-                "-f",
-                "f32le",
-                "-ar",
-                "48000",
-                "-ac",
-                "1",
-                "pipe:1",
-            ]);
-
-            ffmpeg.stdout.on("data", (pcm) => {
-                const hashes = getHashes(pcm, "temp_file");
-                const bestMatch = recognise(hashes);
-            });
-
-            socket.emit("produced", { producerId: producer.id });
+        socket.on("audio-stream", (audioBlob: Buffer) => {
+            const s = sessions.get(userId);
+            if (!s) return;
+            s.ffmpeg.stdin.write(audioBlob);
         });
 
         socket.on("disconnect", () => {
-            peer.transports.forEach((t: any) => t.close());
-            peer.producers.forEach((p: any) => p.close());
-            peer.consumers.forEach((c: any) => c.close());
-            room.peers.delete(socket.id);
+            console.log(`User disconnected: ${userId}`);
+            const s = sessions.get(userId);
+            if (!s) return;
+
+            s.ffmpeg.stdin.end();
+            s.ffmpeg.kill("SIGTERM");
+            sessions.delete(userId);
         });
     });
 }

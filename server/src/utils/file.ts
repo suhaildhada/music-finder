@@ -6,6 +6,10 @@ const getFullPath = (filepath: string, filename: string): string => {
 };
 
 const deleteFile = async (fullPath: string) => {
+    if (fullPath === undefined || fullPath === null) {
+        return;
+    }
+
     try {
         await fs.promises.unlink(fullPath);
         console.log(`Succeffully deleted  ${fullPath}`);

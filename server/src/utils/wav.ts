@@ -1,10 +1,10 @@
-import assert from "node:assert";
-import { spawn } from "node:child_process";
+import assert, { rejects } from "node:assert";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "fs";
 
 export const getSampledDataAndVerifyWavFile = (filePath: string): Uint8Array => {
+    console.log(filePath);
     const data = fs.readFileSync(filePath);
-
     const buffer = data.buffer;
     const view = new DataView(buffer);
 
@@ -62,15 +62,8 @@ export const getSampledDataAndVerifyWavFile = (filePath: string): Uint8Array => 
     return SampledData;
 };
 
-export const convertToMonoWavFile = (filePath: string, outputPath: string): boolean => {
-    const ffmpeg = spawn("ffmpeg", ["-i", filePath, "-ac", "1", "-ar", "44100", "-sample_fmt", "s16", "-map_metadata", "-1", outputPath]);
-
-    let isOk = true;
-    ffmpeg.on("error", () => {
-        isOk = false;
-    });
-
-    return isOk;
+export const convertToMonoWavFile = (inputPath: string, outputPath: string) => {
+    return spawn("ffmpeg", ["-y", "-i", inputPath, "-ac", "1", "-ar", "44100", "-sample_fmt", "s16", "-map_metadata", "-1", outputPath]);
 };
 
 export const getStringFromBuffer = (buffer: ArrayBuffer, start: number, length: number) => {

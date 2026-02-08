@@ -1,16 +1,18 @@
 import { FFT_SIZE, HOP_SIZE, SAMPLE_RATE } from "../config/coreLogicConfig.ts";
 
-export const pcm16ToFloat32 = (pcm16Data: Uint8Array): Float32Array => {
+export const pcm16ToFloat32 = (pcm16Data: Uint8Array | Buffer): Float32Array => {
     const float32Data = new Float32Array(pcm16Data.length / 2);
 
     for (let i = 0; i < float32Data.length; i++) {
-        const lo = pcm16Data[i * 2];
-        const hi = pcm16Data[i * 2 + 1];
-
-        const int16 = (hi << 8) | lo;
-
-        float32Data[i] = (int16 << 16) >> 16;
-        float32Data[i] /= 32768;
+        if (pcm16Data instanceof Buffer) {
+            float32Data[i] = pcm16Data.readInt16LE(i * 2) / 32768;
+        } else {
+            const lo = pcm16Data[i * 2];
+            const hi = pcm16Data[i * 2 + 1];
+            const int16 = (hi << 8) | lo;
+            float32Data[i] = (int16 << 16) >> 16;
+            float32Data[i] /= 32768;
+        }
     }
 
     return float32Data;

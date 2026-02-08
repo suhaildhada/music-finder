@@ -24,8 +24,11 @@ export const maxHistogramCount = (offsets: Pair[], binWidth = 0.5) => {
 
     for (const tk of tks) {
         const binIdx = Math.floor((tk - minTk) / binWidth);
-        assert(binIdx >= 0 && binIdx < binCount, `Bin index out of range: ${binIdx} (minTk: ${minTk}, maxTk: ${maxTk}, tk: ${tk}, binWidth: ${binWidth})`);
-        histogram[binIdx]++;
+
+        if (binIdx >= 0 && binIdx < binCount) {
+            histogram[binIdx]++;
+        }
+        // assert(binIdx >= 0 && binIdx < binCount, `Bin index out of range: ${binIdx} (minTk: ${minTk}, maxTk: ${maxTk}, tk: ${tk}, binWidth: ${binWidth})`);
     }
 
     let maxCount = 0;

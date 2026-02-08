@@ -7,7 +7,7 @@ const songUploadStorage = multer.diskStorage({
     },
 
     filename: function (req, file, cb) {
-        cb(null, file.filename);
+        cb(null, file.originalname);
     },
 });
 

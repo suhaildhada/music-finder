@@ -1,6 +1,5 @@
-import assert from "node:assert";
 import { fft } from "./fft.ts";
-import { haanWindow, magnitudeSpectrum } from "./coreUtils.ts";
+import { haanWindow, magnitudeSpectrum, toDecibels } from "./coreUtils.ts";
 
 export const computeSpectrogram = (samples: Float32Array, fftSize: number, hopSize: number): Float32Array[] => {
     const frames: Float32Array[] = [];
@@ -20,8 +19,11 @@ export const computeSpectrogram = (samples: Float32Array, fftSize: number, hopSi
         frames.push(mag);
     }
 
-    assert(frames.length > 0, "Spectrogram has no frames.");
-    assert(frames[0].length > 0, "Spectrogram has no columns.");
+    for (const frame of frames) {
+        for (let i = 0; i < frame.length; i++) {
+            frame[i] = toDecibels(frame[i]);
+        }
+    }
 
     return frames;
 };
@@ -46,9 +48,6 @@ export const applyMaximumFilter = (spectrogram: Float32Array[], filterSize: numb
         }
         filteredSpectrogram.push(filteredFrame);
     }
-
-    assert(filteredSpectrogram.length === spectrogram.length, "Filtered spectrogram length mismatch.");
-    assert(filteredSpectrogram[0].length === spectrogram[0].length, "Filtered spectrogram column size mismatch.");
 
     return filteredSpectrogram;
 };

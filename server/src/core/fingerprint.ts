@@ -25,11 +25,6 @@ export const findPeaks = (spectrogram: Float32Array[], filteredSpectrogram: Floa
                 timeIdxs.push(time);
                 freqIdxs.push(frequency);
                 peak_magnitudes.push(spectrogram[time][frequency]);
-                // Peak detected
-                // const timeInSeconds = frameToTime(time);
-                // const frequencyInHz = binToHz(frequency);
-
-                // peaks.set({ timeInSeconds, frequencyInHz }, spectrogram[time][frequency]);
             }
         }
     }
@@ -41,21 +36,14 @@ export const findPeaks = (spectrogram: Float32Array[], filteredSpectrogram: Floa
         peaks.push(point);
     }
 
-    const totalPoints = spectrogram.length * spectrogram[0].length;
+    if (spectrogram.length > 0) {
+        const totalPoints = spectrogram.length * spectrogram[0].length;
+        const sliceLimit = Math.round((totalPoints / (PEAK_NEIGHBORHOOD_SIZE * PEAK_NEIGHBORHOOD_SIZE)) * EFFICIENCY_FACTOR);
+        const beforeSlice = peaks.length;
 
-    const sliceLimit = Math.round((totalPoints / (PEAK_NEIGHBORHOOD_SIZE * PEAK_NEIGHBORHOOD_SIZE)) * EFFICIENCY_FACTOR);
-
-    const beforeSlice = peaks.length;
-
-    peaks.splice(sliceLimit);
-
-    const afterSlice = peaks.length;
-
-    assert(beforeSlice > afterSlice, "Efficiency filtering did not remove any peaks.");
-    assert(peaks.length > 0, "No peaks detected in the audio file.");
-    assert(peaks.length < totalPoints, "All points are detected as peaks, which is unlikely.");
-
-    console.log(`Detected ${peaks.length} peaks after efficiency filtering (from ${beforeSlice} peaks).`);
+        peaks.splice(sliceLimit);
+        console.log(`Detected ${peaks.length} peaks after efficiency filtering (from ${beforeSlice} peaks).`);
+    }
 
     return peaks;
 };
@@ -89,8 +77,6 @@ export const hashPoints = (peaks: Pair[], filename: string): HashPoint[] => {
             });
         }
     }
-
-    assert(hashes.length > 0, "No hashes generated.");
 
     console.log(`Generated ${hashes.length} hashes from peaks.`);
 

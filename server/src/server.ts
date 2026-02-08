@@ -1,13 +1,14 @@
+import { config as initializeDotEnv } from "dotenv";
 import express from "express";
+import fs from "fs";
 import http from "http";
 import { Server as SocketIOServer } from "socket.io";
-import { errorHandler } from "./middleware/errorHandler.ts";
-import { router as apiRouter } from "./routes/index.ts";
-import fs from "fs";
+import { appConfig } from "./config/appConfig.ts";
 import { multerConfig } from "./config/multer.ts";
 import { pgClient } from "./db/db.ts";
-import { config as initializeDotEnv } from "dotenv";
-import { appConfig } from "./config/appConfig.ts";
+import { errorHandler } from "./middleware/errorHandler.ts";
+import { router as apiRouter } from "./routes/index.ts";
+import { setupSocket } from "./signaling/socket.ts";
 
 initializeDotEnv();
 
@@ -20,13 +21,21 @@ const io = new SocketIOServer(server, {
     },
 });
 
-if (!fs.existsSync(multerConfig.destination)) {
-    fs.mkdirSync(multerConfig.destination, { recursive: true });
-}
+const initializeDirs = () => {
+    if (!fs.existsSync(multerConfig.destination)) {
+        fs.mkdirSync(multerConfig.destination, { recursive: true });
+    }
 
-if (!fs.existsSync(appConfig.recordDir)) {
-    fs.mkdirSync(appConfig.recordDir, { recursive: true });
-}
+    if (!fs.existsSync(appConfig.recordDir)) {
+        fs.mkdirSync(appConfig.recordDir, { recursive: true });
+    }
+
+    if (!fs.existsSync(appConfig.tmpDir)) {
+        fs.mkdirSync(appConfig.tmpDir, { recursive: true });
+    }
+};
+
+initializeDirs();
 
 pgClient
     .connect()
@@ -44,12 +53,9 @@ app.use(express.json());
 app.use(errorHandler);
 app.use("/api/v1", apiRouter);
 
-io.on("connection", (socket) => {
-    console.log("A user connected:", socket.id);
-    socket.on("disconnect", () => {
-        console.log("User disconnected:", socket.id);
-    });
-});
+(async () => {
+    setupSocket(io);
+})();
 
 const PORT = process.env.PORT || 3000;
 
@@ -57,4 +63,4 @@ server.listen(PORT, () => {
     console.log(`Server is running on http://localhost:${PORT}`);
 });
 
-export { io, app };
+export { app, io };
